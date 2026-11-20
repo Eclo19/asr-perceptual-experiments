@@ -10,7 +10,8 @@ below, then press Run in VS Code (or `python benchmark_model.py`). The script:
        and shows its best and worst transcriptions
     4. sweeps noise type x SNR (every noise found in noise/, plus white noise)
     5. sweeps the speech level (dB SPL)
-    6. saves tables and plots to results/<name>/benchmark/, and a copy of everything printed
+    6. saves tables and plots, and a copy of everything printed, to <model's folder>/<name>_benchmark/
+       (e.g. Backup_Models/multilevel_100h/<name>_benchmark/), or to OUT_DIR if set
 
 Every evaluation is also recorded in models/<name>_meta.json and results/<name>/per_utt/.
 
@@ -57,10 +58,14 @@ sys.stdout.reconfigure(line_buffering=True)
 # =============================================================================
 
 # The model: a .pt file, a _meta.json file, or a model name (looked up in <ROOT>/models/)
-MODEL = "Backup_Models/conformer_ctc_360_new/2026-11-11_carfac-agc-log_librispeech-train.360_clean_s30_984ff9_meta.json"
+MODEL = "models/2026-11-20_mfcc40_librispeech-train.100_clean-lvl45-85_s31_6975a6_meta.json"
 
 # Workspace root. None: the folder that holds models/ (inferred from MODEL), else the current folder
 ROOT = None
+
+# Where the report, tables and plots go. None: a "<model name>_benchmark" folder next to the model's
+# .pt file (so models grouped in Backup_Models/<group>/ keep their benchmarks with them)
+OUT_DIR = None
 
 # "cuda", "cpu", or None: CUDA if available, else CPU (never MPS: it has no CTC loss)
 DEVICE = None
@@ -454,8 +459,8 @@ def main():
     meta_path = pt_path.with_name(f"{pt_path.stem}_meta.json")
     meta = json.loads(meta_path.read_text())
 
-    # Everything goes to results/<name>/benchmark/, including a copy of this printout
-    out = asr.workspace.results / asr.name / "benchmark"
+    # Everything goes next to the model (or to OUT_DIR), including a copy of this printout
+    out = Path(OUT_DIR).expanduser() if OUT_DIR else pt_path.parent / f"{asr.name}_benchmark"
     out.mkdir(parents=True, exist_ok=True)
     tee = Tee(sys.stdout)
     sys.stdout = tee

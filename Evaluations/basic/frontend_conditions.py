@@ -42,9 +42,9 @@ ROOT = Path(os.environ.get("ASRLIB_ROOT", Path().resolve()))
 
 # Models by config hash, with the label shown in plots and tables (order = legend and column order)
 MODELS = {
-    "984ff9": "CARFAC",
-    "4e680e": "Log-mel",
-    "1376d5": "MFCC",
+    "ad3f22": "CARFAC",
+    "22a910": "Log-mel",
+    "6975a6": "MFCC",
 }
 
 # Output folder name under results/frontend_comparisons/. None: "<split>_<controlled hash>"

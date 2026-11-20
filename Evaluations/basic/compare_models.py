@@ -63,17 +63,17 @@ sys.stdout.reconfigure(line_buffering=True)
 
 # System A and system B: .pt files, _meta.json files or model names. One per seed, same seed order
 MODELS_A = [
-    "models/2026-11-11_carfac-agc-log_librispeech-train.360_clean_s30_984ff9_meta.json",
+    "models/2026-11-20_carfac-agc-log_librispeech-train.100_clean-lvl45-85_s31_ad3f22_meta.json",
 ]
 MODELS_B = [
-    "models/2026-11-11_mfcc40_librispeech-train.360_clean_s30_1376d5_meta.json",
+    "models/2026-11-20_logmel80_librispeech-train.100_clean-lvl45-85_s31_22a910_meta.json",
 ]
 
 # Names of A and B in the plots and tables, e.g. "CARFAC" / "Log-mel" to match the thesis text.
 # None: the front-end name (plus the architecture when both sides share a front end), as before.
 # Output folder names always use the front-end names, so they don't change with these
-NAME_A = "CARFAC_New" # None
-NAME_B = "MFCC_New" # None
+NAME_A = "CARFAC" # None
+NAME_B = "Log-Mel" # None
 
 # Workspace root. None: the folder that holds models/ (inferred from the first model), else the current folder
 ROOT = None
