@@ -120,6 +120,11 @@ class LibriSpeech(SpeechCorpus):
         if use_local:
             if not local_files:
                 raise FileNotFoundError(f"No parquet files in {self.local_dir()} (source='local')")
+            # The first n_shards files, as from Hugging Face (before, local files ignored n_shards)
+            if self.n_shards is not None:
+                if self.n_shards > len(local_files):
+                    raise ValueError(f"{self.n_shards} shards asked, {len(local_files)} in {self.local_dir()}")
+                local_files = local_files[:self.n_shards]
             rows = load_dataset("parquet", data_files=[str(f) for f in local_files], split="train")
         else:
             # Ask for specific shards, so only those are downloaded (each train shard ≈ 7 h, 460 MB)

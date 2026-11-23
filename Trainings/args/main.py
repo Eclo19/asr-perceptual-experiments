@@ -86,11 +86,11 @@ def build_parser() -> argparse.ArgumentParser:
     rec = p.add_argument_group("recipe (defaults come from --recipe; set any of these to override)")
     rec.add_argument("--recipe", choices=tuple(RECIPES), default="train100")
     rec.add_argument("--shards", type=int, default=None, help="train.100/360 shards to use; default all")
-    rec.add_argument("--epochs", type=int, default=120)
+    rec.add_argument("--epochs", type=int, default=100)
     rec.add_argument("--peak-lr", type=float, default=None)
     rec.add_argument("--warmup", type=int, default=None, help="warmup steps")
     rec.add_argument("--masks", type=int, default=None, help="SpecAugment frequency and time masks (each)")
-    rec.add_argument("--early-stop", type=int, default=10, help="patience in epochs; default from the recipe")
+    rec.add_argument("--early-stop", type=int, default=None, help="patience in epochs; default from the recipe")
     rec.add_argument("--seed", type=int, default=30)
     rec.add_argument("--norm", choices=("global", "utt_cmvn"), default="global")
 

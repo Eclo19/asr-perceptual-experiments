@@ -43,14 +43,14 @@ ROOT = Path(os.environ.get("ASRLIB_ROOT", Path().resolve()))
 
 # Models by config hash, with the label shown in plots and tables (order = legend and column order)
 MODELS = {
-    "64fdc8": "CARFAC",
-    "fc49ec": "Log-mel",
-    "798ea7": "MFCC",
+    "984ff9": "CARFAC",
+    "4e680e": "Log-mel",
+    "1376d5": "MFCC",
 }
 
 # A short name for this comparison: the output folder is <split>_<controlled hash>_<NAME>
 # (e.g. "multilevel_100h", "clean_360h"). None: <split>_<controlled hash> only
-NAME = "transformer_ctc_100h"
+NAME = "conformer_ctc_360h_noises"
 
 # Folders searched for <name>_meta.json, in order; subfolders included. A model found in several
 # (e.g. models/ and a backup copy) is the same model: the first one is used

@@ -88,6 +88,8 @@ CONDITIONS = ("clean",
               "babble@-10", "babble@-5", "babble@0", "babble@5", "babble@10", "babble@20", "babble@30", "babble@40",
               "car@-10", "car@-5", "car@0", "car@5", "car@10", "car@20", "car@30", "car@40",
               "cafeteria@-10", "cafeteria@-5", "cafeteria@0", "cafeteria@5", "cafeteria@10", "cafeteria@20", "cafeteria@30", "cafeteria@40", 
+              "kitchen@-10", "kitchen@-5", "kitchen@0", "kitchen@5", "kitchen@10", "kitchen@20", "kitchen@30", "kitchen@40",
+              "office@-10", "office@-5", "office@0", "office@5", "office@10", "office@20", "office@30", "office@40",
               )
 
 # Bootstrap draws, and the seed of the resampling (fixed: same answer every run)
