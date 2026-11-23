@@ -5,7 +5,8 @@ Set the globals below and press Run in VS Code (or `python frontend_conditions.p
 it finds each model's meta by config hash in models/ and, recursively, in Backup_Models/, and reads
 the per-utterance results in results/<name>/per_utt/ (or the scores saved in the meta).
 
-Outputs go to results/frontend_comparisons/<OUT_NAME>/ (default: <split>_<controlled hash>):
+Outputs go to results/frontend_comparisons/<split>_<controlled hash>_<NAME>/ (e.g. test_eb8dfd_multilevel_100h):
+    models.txt                which models, front ends and recipe this folder compares
     snr_<noise>.png / .pdf    WER and CER vs SNR for one noise (e.g. snr_babble.pdf); high SNR on the
                               left, as in compare_models.py and benchmark_model.py; dashed lines are
                               each front end's clean score
@@ -42,13 +43,14 @@ ROOT = Path(os.environ.get("ASRLIB_ROOT", Path().resolve()))
 
 # Models by config hash, with the label shown in plots and tables (order = legend and column order)
 MODELS = {
-    "ad3f22": "CARFAC",
-    "22a910": "Log-mel",
-    "6975a6": "MFCC",
+    "64fdc8": "CARFAC",
+    "fc49ec": "Log-mel",
+    "798ea7": "MFCC",
 }
 
-# Output folder name under results/frontend_comparisons/. None: "<split>_<controlled hash>"
-OUT_NAME = None
+# A short name for this comparison: the output folder is <split>_<controlled hash>_<NAME>
+# (e.g. "multilevel_100h", "clean_360h"). None: <split>_<controlled hash> only
+NAME = "transformer_ctc_100h"
 
 # Folders searched for <name>_meta.json, in order; subfolders included. A model found in several
 # (e.g. models/ and a backup copy) is the same model: the first one is used
@@ -57,13 +59,13 @@ SEARCH_DIRS = ["models", "Backup_Models"]
 SPLIT = "test"
 
 # Noises to plot and tabulate, in this order. None: every noise all models were scored on
-NOISES = ("white", "car", "cafeteria", "office", "kitchen", "babble")
+NOISES = None #("white", "car", "cafeteria", "office", "kitchen", "babble")
 
 # SNRs (dB) in the tables (the figures use every SNR all models share)
-TABLE_SNRS = (20, 10, 5, 0, -5)
+TABLE_SNRS = (40, 30, 20, 10, 5, 0, -5, -10)
 
 # Presentation levels (dB SPL) in the tables, besides the clean row
-TABLE_LEVELS = (45, 55, 75, 85)
+TABLE_LEVELS = (45, 55, 65, 75, 85, 95)
 
 # Display names in titles and table rows
 NOISE_NAMES = {"white": "White noise", "car": "Car", "cafeteria": "Cafeteria", "office": "Office",
@@ -73,7 +75,7 @@ NOISE_NAMES = {"white": "White noise", "car": "Car", "cafeteria": "Cafeteria", "
 TRAIN_LEVEL_DB = 65
 
 # Training data, for the table captions (e.g. "100\,h" or "360\,h")
-TRAIN_HOURS = "360\\,h"
+TRAIN_HOURS = "100\\,h"
 
 
 # =============================================================================
@@ -183,10 +185,20 @@ def main():
             for label in tables for c in sorted(common)]
     df = pd.DataFrame(rows)
 
-    name = OUT_NAME or f"{SPLIT}_{'-'.join(sorted(controlled))}"
-    out = ROOT / "results" / "frontend_comparisons" / name
+    folder = f"{SPLIT}_{'-'.join(sorted(controlled))}" + (f"_{NAME}" if NAME else "")
+    out = ROOT / "results" / "frontend_comparisons" / folder
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "scores.csv", index=False)
+
+    # What this folder compares, so it can be identified later without the script
+    lines = [f"{NAME or '(no name)'}: {SPLIT} split, controlled hash(es) {', '.join(sorted(controlled))}", ""]
+    for (h, label), meta in zip(MODELS.items(), metas.values()):
+        t = meta.get("training", {})
+        lines.append(f"{label:10s} {h}  {meta['name']}")
+        lines.append(f"{'':10s} train {meta.get('dataset', {}).get('train_split', '?')}, "
+                     f"conditions {t.get('train_conditions', '?')}, peak lr {t.get('peak_lr', '?')}, "
+                     f"warmup {t.get('warmup_steps', '?')}, seed {meta.get('seed', '?')}")
+    (out / "models.txt").write_text("\n".join(lines) + "\n")
 
     colors = {label: f"C{i}" for i, label in enumerate(tables)}
     clean = {label: tables[label]["clean"] for label in tables if "clean" in common}

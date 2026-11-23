@@ -58,7 +58,7 @@ sys.stdout.reconfigure(line_buffering=True)
 # =============================================================================
 
 # The model: a .pt file, a _meta.json file, or a model name (looked up in <ROOT>/models/)
-MODEL = "models/2026-11-20_mfcc40_librispeech-train.100_clean-lvl45-85_s31_6975a6_meta.json"
+MODEL = "Backup_Models/Transformer_CTC_Models_Good/2026-11-09_mfcc40_librispeech-train.100_clean_s30_798ea7.pt"
 
 # Workspace root. None: the folder that holds models/ (inferred from MODEL), else the current folder
 ROOT = None
@@ -75,7 +75,7 @@ CLEAN_SPLITS = ("validation", "test")
 
 # Noise sweep, on the test split. Kinds without recordings in noise/ are skipped ("white" is always there)
 # NOISES = ("white", "cafeteria", "kitchen", "babble") #("white", "cafeteria", "car", "kitchen", "office", "babble")
-NOISES = ("white", "cafeteria", "kitchen", "car", "office", "babble") 
+NOISES = ("white", ) # "cafeteria", "kitchen", "car", "office", "babble") 
 SNRS = (40, 30, 20, 10, 5, 0, -5, -10)      # dB, the same grid as Whisper's noise robustness figure
 
 # Level sweep of clean speech, dB SPL (65 = the default training level)

@@ -83,7 +83,12 @@ SPLIT = "test"
 
 # Conditions to compare (names as saved, e.g. "clean", "white@10dB", "clean@45dBSPL").
 # None: every condition that ALL models were scored on
-CONDITIONS = None
+CONDITIONS = ("clean", 
+              "white@-10", "white@-5", "white@0", "white@5", "white@10", "white@20", "white@30", "white@40",
+              "babble@-10", "babble@-5", "babble@0", "babble@5", "babble@10", "babble@20", "babble@30", "babble@40",
+              "car@-10", "car@-5", "car@0", "car@5", "car@10", "car@20", "car@30", "car@40",
+              "cafeteria@-10", "cafeteria@-5", "cafeteria@0", "cafeteria@5", "cafeteria@10", "cafeteria@20", "cafeteria@30", "cafeteria@40", 
+              )
 
 # Bootstrap draws, and the seed of the resampling (fixed: same answer every run)
 N_BOOT = 1000
