@@ -82,9 +82,12 @@ class SpeechCorpus(ABC):
 
 @register("corpus", "librispeech")
 class LibriSpeech(SpeechCorpus):
-    """LibriSpeech ("clean" subset), from datasets/ first and Hugging Face otherwise.
+    """LibriSpeech, from datasets/ first and Hugging Face otherwise.
 
-    split: "train.100", "train.360", "validation" or "test" (the folder names in the HF mirror).
+    split: "train.100", "train.360", "validation" or "test" (the clean folders of the HF mirror), or
+      "train.500"                     the "other" 500 h
+      "train.960"                     train.100 + train.360 + train.500, the full training set
+      "validation.other", "test.other"  dev-other and test-other
 
     Lookup order (source="auto"):
       1. <root>/datasets/librispeech/<split>/*.parquet  
@@ -94,6 +97,25 @@ class LibriSpeech(SpeechCorpus):
     as in the notebook, so nothing depends on TorchCodec.
     """
     HF_REPO = "openslr/librispeech_asr"
+
+    # HF mirror folders per split; any split not listed is "clean/<split>"
+    HF_FOLDERS = {
+        "train.500": ["other/train.500"],
+        "train.960": ["clean/train.100", "clean/train.360", "other/train.500"],
+        "validation.other": ["other/validation"],
+        "test.other": ["other/test"],
+    }
+
+    @classmethod
+    def hf_files(cls, split: str, n_shards: int | None = None) -> list[str]:
+        """Parquet paths (globs) in the HF mirror for one split; n_shards = the first n files."""
+        folders = cls.HF_FOLDERS.get(split, [f"clean/{split}"])
+        if n_shards is None:
+            return [f"{f}/*.parquet" for f in folders]
+        if len(folders) > 1:
+            raise ValueError(f"{split} joins {len(folders)} folders: n_shards only works for one "
+                             f"(use train.100, train.360 or train.500)")
+        return [f"{folders[0]}/{i:04d}.parquet" for i in range(n_shards)]
 
     def __init__(self, split: str, datasets_dir: Path, n_shards: int | None = None,
                  source: Literal["auto", "local", "hf"] = "auto", **_):
@@ -127,11 +149,8 @@ class LibriSpeech(SpeechCorpus):
                 local_files = local_files[:self.n_shards]
             rows = load_dataset("parquet", data_files=[str(f) for f in local_files], split="train")
         else:
-            # Ask for specific shards, so only those are downloaded (each train shard ≈ 7 h, 460 MB)
-            if self.n_shards is not None:
-                files = [f"clean/{self.split}/{i:04d}.parquet" for i in range(self.n_shards)]
-            else:
-                files = f"clean/{self.split}/*.parquet"
+            # Ask for specific files, so only those are downloaded (each train shard ≈ 7 h, 460 MB)
+            files = self.hf_files(self.split, self.n_shards)
             rows = load_dataset(self.HF_REPO, data_files={"data": files}, split="data",
                                 cache_dir=str(self.datasets_dir / "hf_cache"),
                                 verification_mode="no_checks")
