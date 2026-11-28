@@ -58,7 +58,7 @@ sys.stdout.reconfigure(line_buffering=True)
 # =============================================================================
 
 # The model: a .pt file, a _meta.json file, or a model name (looked up in <ROOT>/models/)
-MODEL = "Backup_Models/conformer_ctc_360h/2026-11-19_logmel80_librispeech-train.360_clean_s30_4e680e_meta.json"
+MODEL = ""
 
 # Workspace root. None: the folder that holds models/ (inferred from MODEL), else the current folder
 ROOT = None
