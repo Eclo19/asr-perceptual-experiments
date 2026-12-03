@@ -2,7 +2,8 @@
 Speech data: corpora (where audio and text come from), and the pieces that turn a corpus
 into training batches.
 
-    SpeechCorpus        any source of (utt_id, wave, text): LibriSpeech, your own recordings
+    SpeechCorpus        any source of (utt_id, wave, text): LibriSpeech, Multilingual LibriSpeech
+                        (Portuguese, Polish), your own recordings
     FeatureDataset      corpus + conditions + featurizer -> (feats, tokens, utt_id) per item
     collate             a list of items -> padded batch tensors + true lengths
     LengthBucketSampler batches of similar-length utterances, so padding stays tiny
@@ -17,6 +18,7 @@ Date: 10/29/2026
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -182,6 +184,133 @@ class LibriSpeech(SpeechCorpus):
 
     def texts(self) -> list[str]:
         return list(self.rows["text"])
+
+
+class MultilingualLibriSpeech(SpeechCorpus):
+    """Multilingual LibriSpeech (MLS, Pratap et al. 2020): LibriVox audiobooks like LibriSpeech, in
+    other languages. One registered subclass per language sets LANGUAGE.
+
+    split (asrlib names → MLS names):
+      "train"        train, the full training set (Portuguese ≈ 161 h, Polish ≈ 104 h)
+      "train.100h"   a fixed ≈ 100 h subset of train (utterances ordered by a hash of their id, then
+                     taken until 100 h), so every front end and run sees the same subset
+      "train.9h"     9_hours, the official limited-supervision subset
+      "train.1h"     1_hours
+      "validation"   dev
+      "test"         test
+
+    Lookup order (source="auto"): <root>/datasets/mls_<language>/<split>/*.parquet, else Hugging Face
+    (facebook/multilingual_librispeech), downloading only that split's files into <root>/datasets/hf_cache/.
+    Transcripts are lower-case without punctuation already; the tokenizer maps the rest.
+    """
+    HF_REPO = "facebook/multilingual_librispeech"
+    LANGUAGE = ""                           # Set by each subclass, e.g. "portuguese"
+    SPLITS = {"train": "train", "train.100h": "train", "train.9h": "9_hours", "train.1h": "1_hours",
+              "validation": "dev", "test": "test"}
+    SUBSET_HOURS = {"train.100h": 100.0}
+
+    def __init__(self, split: str, datasets_dir: Path, n_shards: int | None = None,
+                 source: Literal["auto", "local", "hf"] = "auto", **_):
+        if split not in self.SPLITS:
+            raise ValueError(f"Unknown MLS split {split!r}; use one of {list(self.SPLITS)}")
+        if n_shards is not None:
+            raise ValueError("MLS has no shard option: use train.100h, train.9h or train.1h")
+        self.name = f"mls_{self.LANGUAGE}"
+        self.split = split
+        self.datasets_dir = Path(datasets_dir)
+        self.source = source
+        self.rows = self._load()
+        self._text_col = "transcript" if "transcript" in self.rows.column_names else "text"
+        self._durations: np.ndarray | None = None
+        if split in self.SUBSET_HOURS:
+            self.rows = self.rows.select(self._subset(self.SUBSET_HOURS[split]))
+            self._durations = None
+
+    def local_dir(self) -> Path:
+        return self.datasets_dir / self.name / self.split
+
+    def _load(self):
+        """Local parquet files or Hugging Face -> an HF Dataset with raw audio bytes."""
+        from datasets import Audio, load_dataset
+
+        local_files = sorted(self.local_dir().glob("*.parquet"))
+        if self.source == "local" or (self.source == "auto" and local_files):
+            if not local_files:
+                raise FileNotFoundError(f"No parquet files in {self.local_dir()} (source='local')")
+            rows = load_dataset("parquet", data_files=[str(f) for f in local_files], split="train")
+        else:
+            hf_split = self.SPLITS[self.split]
+            cache = str(self.datasets_dir / "hf_cache")
+            # Only this split's files: try the usual parquet layouts, else the dataset's own config
+            rows = None
+            for pattern in (f"{self.LANGUAGE}/{hf_split}-*.parquet", f"{self.LANGUAGE}/{hf_split}/*.parquet"):
+                try:
+                    rows = load_dataset(self.HF_REPO, data_files={"data": pattern}, split="data",
+                                        cache_dir=cache, verification_mode="no_checks")
+                    break
+                except FileNotFoundError:
+                    continue
+            if rows is None:
+                rows = load_dataset(self.HF_REPO, self.LANGUAGE, split=hf_split, cache_dir=cache)
+        return rows.cast_column("audio", Audio(decode=False))
+
+    def _subset(self, hours: float) -> list[int]:
+        """Row indices of a fixed subset of about `hours`: ordered by a hash of the utterance id
+        (spreads over speakers and books), taken until the total reaches `hours`, then kept in
+        corpus order. The whole set if it is shorter than that."""
+        # The dataset's audio_duration column is close enough for choosing the subset (and fast);
+        # exact lengths for the frame contract come from durations()
+        if "audio_duration" in self.rows.column_names:
+            seconds = np.asarray(self.rows["audio_duration"], dtype=float)
+        else:
+            seconds = self.durations() / SAMPLE_RATE
+        ids = self.utt_ids()
+        order = sorted(range(len(ids)), key=lambda i: hashlib.sha1(ids[i].encode()).hexdigest())
+        keep, total = [], 0.0
+        for i in order:
+            if total + seconds[i] > hours * 3600:
+                break
+            keep.append(i)
+            total += seconds[i]
+        return sorted(keep)
+
+    def __len__(self) -> int:
+        return len(self.rows)
+
+    def __getitem__(self, i: int) -> Utterance:
+        row = self.rows[int(i)]
+        audio, sr = sf.read(io.BytesIO(row["audio"]["bytes"]), dtype="float32")
+        return Utterance(row["id"], _to_mono_16k(audio, sr), SAMPLE_RATE, row[self._text_col])
+
+    def durations(self) -> np.ndarray:
+        """Exact samples per utterance (at 16 kHz), from each file's audio header, as decoding gives.
+
+        Not from the audio_duration column: it is rounded, and the CARFAC cache checks that every
+        utterance yields exactly durations() // 160 + 1 frames (one sample off = one frame off)."""
+        if self._durations is None:
+            audio = self.rows.select_columns(["audio"])
+            out = np.empty(len(audio), dtype=np.int64)
+            for i, row in enumerate(audio):
+                info = sf.info(io.BytesIO(row["audio"]["bytes"]))
+                out[i] = round(info.frames * SAMPLE_RATE / info.samplerate)
+            self._durations = out
+        return self._durations
+
+    def utt_ids(self) -> list[str]:
+        return list(self.rows["id"])
+
+    def texts(self) -> list[str]:
+        return list(self.rows[self._text_col])
+
+
+@register("corpus", "mls_portuguese")
+class MLSPortuguese(MultilingualLibriSpeech):
+    LANGUAGE = "portuguese"
+
+
+@register("corpus", "mls_polish")
+class MLSPolish(MultilingualLibriSpeech):
+    LANGUAGE = "polish"
 
 
 @register("corpus", "local_folder")

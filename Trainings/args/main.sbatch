@@ -10,7 +10,7 @@
 #SBATCH --account=p53312                  # Your allocation
 #SBATCH --partition=gengpu                # GPU partition, up to 48 h
 #SBATCH --gres=gpu:1                      # One GPU of any type: shorter waits than asking for a specific one
-#SBATCH --time=8:00:00                    # train.100 Conformer ≈ 3–5 h, plus CARFAC cache builds; override with sbatch --time
+#SBATCH --time=30:00:00                   # train.100 Conformer ≈ 3–5 h, plus CARFAC cache builds; override with sbatch --time
 #SBATCH --nodes=1
 #SBATCH --ntasks=1                        # One process (python)...
 #SBATCH --cpus-per-task=8                 # ...with 8 cores: 6 DataLoader workers + main process + spare
@@ -30,8 +30,8 @@ PY=/home/ozi0609/.conda/envs/asr1/bin/python
 
 cd "$REPO"
 export ASRLIB_ROOT="$REPO"                 # The workspace (datasets/, features/, noise/, models/, results/)
+export HF_HOME=/projects/p53312/hf_home    # Hugging Face downloads in the project, not the 80 GB home
 export XLA_PYTHON_CLIENT_PREALLOCATE=false # JAX (CARFAC) takes GPU memory only as needed, leaving the rest to PyTorch
-export HF_HOME=/projects/p53312/hf_home      # Hugging Face downloads in the project, not the 80 GB homedir
 
 echo "Job $SLURM_JOB_ID ($SLURM_JOB_NAME) on $(hostname) at $(date)"
 echo "Args: $*"

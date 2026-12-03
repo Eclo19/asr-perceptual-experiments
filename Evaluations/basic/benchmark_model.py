@@ -1,8 +1,16 @@
 """
-Benchmark one trained model: everything you need to know about it, in one run.
+Benchmark one trained model, or every model in a folder: everything you need to know about each, in one run.
 
-Point MODEL at a trained model (its .pt, its _meta.json, or just its name), set the globals
-below, then press Run in VS Code (or `python benchmark_model.py`). The script:
+Point MODEL at a trained model (its .pt, its _meta.json, or just its name), or at a FOLDER of models,
+set the globals below, then press Run in VS Code (or `python benchmark_model.py`).
+
+A folder (e.g. Backup_Models/size_experiments) is searched for every <name>.pt that has a
+<name>_meta.json next to it (subfolders too, with RECURSIVE), and the models are benchmarked one after
+another: each gets the full flow below and its own output folder before the next one starts.
+SKIP_DONE skips models that already have a finished report, so an interrupted run can be restarted.
+With a folder, a summary of all models (one row each) is saved to <folder>/benchmark_summary.csv.
+
+For each model, the script:
 
     1. prints what the model is: front end, model, data, training recipe, environment
     2. summarizes and plots its training history (loss, WER/CER, learning rate, epoch time)
@@ -29,14 +37,16 @@ audio, each), so the full grid can take hours the first time; caches are reused 
 MAX_UTTS shortens scoring but not CARFAC cache building: shrink SNRS / LEVELS / NOISES for a quick look.
 
 Author: Eric Oliveira
-Date: 11/02/2026
+Date: 11/02/2026 (folders of models: 11/26/2026)
 
 * Written with the help of Claude *
 
 """
 
+import gc
 import json
 import sys
+import traceback
 from pathlib import Path
 
 import matplotlib
@@ -57,20 +67,33 @@ sys.stdout.reconfigure(line_buffering=True)
 # SETTINGS
 # =============================================================================
 
-# The model: a .pt file, a _meta.json file, or a model name (looked up in <ROOT>/models/)
-MODEL = ""
+# What to benchmark: ONE model (a .pt file, a _meta.json file, or a model name looked up in
+# <ROOT>/models/), or a FOLDER: every model in it is benchmarked, one after another
+MODEL = "Backup_Models/size_experiments"
 
-# Workspace root. None: the folder that holds models/ (inferred from MODEL), else the current folder
+# Folders only: also look in subfolders (xs/, s/, m/, l/, ...)
+RECURSIVE = True
+
+# Folders only: skip models whose output folder already has a finished report.txt
+SKIP_DONE = True
+
+# Folders only: if one model fails, print the error and go on with the next (False: stop)
+CONTINUE_ON_ERROR = True
+
+# Workspace root (holds datasets/, features/, noise/, results/). None: found from the model's location
+# (the nearest parent folder with datasets/ or noise/ in it), else the current folder
 ROOT = None
 
-# Where the report, tables and plots go. None: a "<model name>_benchmark" folder next to the model's
-# .pt file (so models grouped in Backup_Models/<group>/ keep their benchmarks with them)
+# Where the report, tables and plots go. None: a "<model name>_benchmark" folder next to each model's
+# .pt file (so models grouped in Backup_Models/<group>/ keep their benchmarks with them).
+# With a folder of models, each model gets OUT_DIR/<model name>_benchmark
 OUT_DIR = None
 
 # "cuda", "cpu", or None: CUDA if available, else CPU (never MPS: it has no CTC loss)
 DEVICE = None
 
-# Clean speech is scored on these splits (names as in DataConfig)
+# Clean speech is scored on these splits (names as in DataConfig). The last one gets the examples.
+# LibriSpeech also has dev-other / test-other: ("validation", "validation.other", "test.other", "test")
 CLEAN_SPLITS = ("validation", "test")
 
 # Noise sweep, on the test split. Kinds without recordings in noise/ are skipped ("white" is always there)
@@ -127,10 +150,38 @@ def resolve_model(model: str, root: str | None) -> tuple[Path, Path]:
     if not path.exists():
         sys.exit(f"Model not found: {path}")
 
-    # The workspace is the folder that holds models/, unless ROOT says otherwise
-    if root is None:
-        root = path.parent.parent if path.parent.name == "models" else Path.cwd()
-    return path, Path(root).expanduser().resolve()
+    return path, find_workspace(path, root)
+
+
+def find_workspace(pt_path: Path, root: str | None) -> Path:
+    """ROOT if set; else the nearest parent of the model with datasets/ or noise/ in it (models may sit
+    deep in Backup_Models/<group>/<size>/); else the current folder."""
+    if root is not None:
+        return Path(root).expanduser().resolve()
+    for parent in pt_path.resolve().parents:
+        if (parent / "datasets").is_dir() or (parent / "noise").is_dir():
+            return parent
+    return Path.cwd().resolve()
+
+
+def find_models(folder: Path) -> list[Path]:
+    """Every <name>.pt in the folder (and subfolders with RECURSIVE) that has <name>_meta.json beside it.
+    .pt files without a meta (e.g. training checkpoints) are not finished models and are left out."""
+    pattern = "**/*.pt" if RECURSIVE else "*.pt"
+    found = []
+    for pt in sorted(folder.glob(pattern)):
+        if pt.with_name(f"{pt.stem}_meta.json").exists():
+            found.append(pt.resolve())
+        else:
+            print(f"  skipping {pt.relative_to(folder)}: no {pt.stem}_meta.json next to it")
+    return found
+
+
+def output_dir(pt_path: Path) -> Path:
+    """Where one model's report goes: OUT_DIR (a folder of models: OUT_DIR/<name>_benchmark), else next to the .pt."""
+    if OUT_DIR and Path(MODEL).expanduser().is_dir():
+        return Path(OUT_DIR).expanduser() / f"{pt_path.stem}_benchmark"
+    return Path(OUT_DIR).expanduser() if OUT_DIR else pt_path.parent / f"{pt_path.stem}_benchmark"
 
 
 def pick_device(device: str | None) -> str:
@@ -158,6 +209,11 @@ def fmt_types(row) -> str:
     if pd.isna(row.get("sub_rate")):
         return ""
     return f"S/D/I {row['sub_rate'] * 100:4.1f}/{row['del_rate'] * 100:4.1f}/{row['ins_rate'] * 100:4.1f}"
+
+
+def times_clean(wer: float, clean_wer: float) -> str:
+    """'×2.3 clean'; a perfect clean score (WER 0) has no ratio."""
+    return f"×{wer / clean_wer:4.1f} clean" if clean_wer > 0 else "  (clean WER 0)"
 
 
 def fmt_ci(row) -> str:
@@ -225,7 +281,9 @@ def summarize_history(history: pd.DataFrame, meta: dict) -> None:
                       f"loss {last.val_loss:.3f}",
         "train loss": f"{history.train_loss.iloc[0]:.3f} → {last.train_loss:.3f}",
         "val - train loss (last)": f"{last.val_loss - last.train_loss:+.3f}   "
-                                   "(large and growing = overfitting)",
+                                   + ("(negative is normal: training loss includes SpecAugment and dropout)"
+                                      if last.val_loss < last.train_loss else
+                                      "(positive and growing over epochs = overfitting)"),
         "peak lr": f"{history.lr.max():.2e}",
         "time": f"{history.seconds.sum() / 3600:.2f} h total, {history.seconds.mean():.0f} s per epoch",
     })
@@ -363,7 +421,7 @@ def summarize_noise(noise: pd.DataFrame, clean_wer: float) -> None:
     for kind, group in noise.groupby("noise", sort=False):
         print(f"\n  {kind}")
         for _, r in group.sort_values("snr_db", ascending=False).iterrows():
-            print(f"    {r.snr_db:5g} dB   {fmt_ci(r)}   ×{r.wer / clean_wer:4.1f} clean   "
+            print(f"    {r.snr_db:5g} dB   {fmt_ci(r)}   {times_clean(r.wer, clean_wer)}   "
                   f"PER {pct(r.per):>6s}   WPFER {pct(r.wpfer):>6s}   {fmt_types(r)}")
 
         # Two robustness numbers: where the error rate doubles, and how far down it stays usable
@@ -386,7 +444,7 @@ def summarize_noise(noise: pd.DataFrame, clean_wer: float) -> None:
 def summarize_levels(levels: pd.DataFrame, clean_wer: float) -> None:
     header("LEVEL SUMMARY: WER [95% CI] by speech level")
     for _, r in levels.sort_values("speech_db_spl").iterrows():
-        print(f"    {r.speech_db_spl:5g} dB SPL   {fmt_ci(r)}   ×{r.wer / clean_wer:4.1f} clean   "
+        print(f"    {r.speech_db_spl:5g} dB SPL   {fmt_ci(r)}   {times_clean(r.wer, clean_wer)}   "
               f"PER {pct(r.per):>6s}   WPFER {pct(r.wpfer):>6s}   {fmt_types(r)}")
 
 
@@ -449,18 +507,14 @@ def plot_error_types(df: pd.DataFrame, x: str, group: str | None, xlabel: str, t
 # Run
 # =============================================================================
 
-def main():
-
-    print("\nStarting evaluation and benchmarking...\n")
-    pt_path, root = resolve_model(MODEL, ROOT)
-    device = pick_device(DEVICE)
-
+def benchmark_one(pt_path: Path, root: Path, device: str) -> dict:
+    """The full benchmark flow for one model; returns a summary row for the folder overview."""
     asr = ASR.load(pt_path, root=root, device=device)
     meta_path = pt_path.with_name(f"{pt_path.stem}_meta.json")
     meta = json.loads(meta_path.read_text())
 
     # Everything goes next to the model (or to OUT_DIR), including a copy of this printout
-    out = Path(OUT_DIR).expanduser() if OUT_DIR else pt_path.parent / f"{asr.name}_benchmark"
+    out = output_dir(pt_path)
     out.mkdir(parents=True, exist_ok=True)
     tee = Tee(sys.stdout)
     sys.stdout = tee
@@ -519,6 +573,78 @@ def main():
         # Restore the terminal and save the report, even if something failed halfway
         sys.stdout = tee.stream
         (out / "report.txt").write_text("".join(tee.lines))
+
+    row = {"model": asr.name, "config_hash": meta.get("config_hash"), "frontend": asr.frontend.name,
+           "arch": meta["model"].get("arch"), "n_params": meta["model"].get("n_params"),
+           "train_split": meta["dataset"].get("train_split"), "test_wer": clean_wer,
+           "test_cer": float(clean_row.cer), "status": "done", "output": str(out)}
+
+    # Free the GPU before the next model
+    del asr
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return row
+
+
+def main():
+
+    print("\nStarting evaluation and benchmarking...\n")
+    device = pick_device(DEVICE)
+    target = Path(MODEL).expanduser()
+
+    # One model: exactly as before
+    if not target.is_dir():
+        pt_path, root = resolve_model(MODEL, ROOT)
+        benchmark_one(pt_path, root, device)
+        return
+
+    # A folder: every model in it, one after another
+    folder = target.resolve()
+    models = find_models(folder)
+    if not models:
+        sys.exit(f"No <name>.pt with a <name>_meta.json in {folder}" + (" or its subfolders" if RECURSIVE else ""))
+    print(f"{len(models)} models in {folder}{' (subfolders included)' if RECURSIVE else ''}:")
+    for pt in models:
+        print(f"  {pt.relative_to(folder)}")
+
+    rows = []
+    for k, pt in enumerate(models, 1):
+        print(f"\n{'#' * 80}\n# [{k}/{len(models)}] {pt.relative_to(folder)}\n{'#' * 80}")
+        base = {"model": pt.stem, "output": str(output_dir(pt))}
+
+        # Already benchmarked: a finished report has the FILES section at the end
+        report = output_dir(pt) / "report.txt"
+        if SKIP_DONE and report.exists() and "\nFILES\n" in report.read_text():
+            print(f"  already done ({report}); skipped (SKIP_DONE)")
+            # Keep the overview complete: the earlier run's test score
+            clean_csv = output_dir(pt) / "clean.csv"
+            if clean_csv.exists():
+                test = pd.read_csv(clean_csv).iloc[-1]
+                base.update(test_wer=test.wer, test_cer=test.cer)
+            rows.append({**base, "status": "skipped (done before)"})
+            continue
+
+        try:
+            rows.append(benchmark_one(pt, find_workspace(pt, ROOT), device))
+        except Exception:
+            if not CONTINUE_ON_ERROR:
+                raise
+            print(f"\n  FAILED: {pt.name}\n" + traceback.format_exc())
+            rows.append({**base, "status": "failed"})
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+
+        # Rewrite the overview after every model, so it is current even if the run stops
+        pd.DataFrame(rows).to_csv(folder / "benchmark_summary.csv", index=False)
+
+    header(f"DONE: {len(models)} models")
+    summary = pd.DataFrame(rows)
+    for _, r in summary.iterrows():
+        wer = f"test WER {r.test_wer:.2%}" if "test_wer" in r and pd.notna(r.get("test_wer")) else ""
+        print(f"  {r.status:21s} {r.model}  {wer}")
+    print(f"\n  Overview: {folder / 'benchmark_summary.csv'}")
 
 
 if __name__ == "__main__":

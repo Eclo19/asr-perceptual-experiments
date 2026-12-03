@@ -69,13 +69,13 @@ sys.stdout.reconfigure(line_buffering=True)
 
 # What to benchmark: ONE model (a .pt file, a _meta.json file, or a model name looked up in
 # <ROOT>/models/), or a FOLDER: every model in it is benchmarked, one after another
-MODEL = "Backup_Models/size_experiments"
+MODEL = "Backup_Models/conformer_ctc_960_v2"
 
 # Folders only: also look in subfolders (xs/, s/, m/, l/, ...)
 RECURSIVE = True
 
 # Folders only: skip models whose output folder already has a finished report.txt
-SKIP_DONE = True
+SKIP_DONE = False
 
 # Folders only: if one model fails, print the error and go on with the next (False: stop)
 CONTINUE_ON_ERROR = True
@@ -93,11 +93,11 @@ OUT_DIR = None
 DEVICE = None
 
 # Clean speech is scored on these splits (names as in DataConfig)
-CLEAN_SPLITS = ("validation", "test")
+CLEAN_SPLITS = ("validation", "validation.other", "test", "test.other")
 
 # Noise sweep, on the test split. Kinds without recordings in noise/ are skipped ("white" is always there)
 # NOISES = ("white", "cafeteria", "kitchen", "babble") #("white", "cafeteria", "car", "kitchen", "office", "babble")
-NOISES = ( "white", "babble", "cafeteria", "kitchen", "car", "office", "babble") 
+NOISES = ( "white", "babble", "cafeteria", "kitchen", "car", "office", ) 
 SNRS = (40, 30, 20, 10, 5,)      # dB, the same grid as Whisper's noise robustness figure
 
 # Level sweep of clean speech, dB SPL (65 = the default training level)

@@ -302,9 +302,11 @@ class EvalResult:
 
     @classmethod
     def from_utterances(cls, condition: str, utt_ids: Sequence[str], refs: Sequence[str],
-                        hyps: Sequence[str], loss: float = float("nan"), ci: bool = True) -> EvalResult:
-        """Score a whole test set: per-utterance table -> corpus WER/CER -> optional 95% CI."""
-        per_utt = utterance_errors(utt_ids, refs, hyps)
+                        hyps: Sequence[str], loss: float = float("nan"), ci: bool = True,
+                        with_phonemes: bool = True) -> EvalResult:
+        """Score a whole test set: per-utterance table -> corpus WER/CER -> optional 95% CI.
+        with_phonemes=False skips PER / WPFER (English-only: g2p_en), e.g. for other languages."""
+        per_utt = utterance_errors(utt_ids, refs, hyps, with_phonemes=with_phonemes)
         result = cls.from_per_utt(condition, per_utt, loss=loss)
         if ci:
             result.wer_ci = bootstrap_ci(result)

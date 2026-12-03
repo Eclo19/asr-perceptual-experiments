@@ -9,6 +9,7 @@ Date: 10/27/2026
 
 """
 
+import unicodedata
 from abc import ABC, abstractmethod
 from typing import Iterable
 
@@ -25,6 +26,9 @@ class Tokenizer(ABC):
     
     """
     blank_id: int = 0
+
+    # ISO 639-1 language of the text. PER / WPFER (g2p_en, English phonemes) only run for "en"
+    language: str = "en"
 
     @property
     @abstractmethod
@@ -81,3 +85,35 @@ class CharTokenizer(Tokenizer):
 
     def state_dict(self) -> dict:
         return {"kind": "char", "vocab": self.vocab}
+
+# ==============================
+# Other languages (Multilingual LibriSpeech)
+# ==============================
+
+class _AccentedCharTokenizer(CharTokenizer):
+    """CharTokenizer with a language's accented letters added. Text is put in Unicode NFC form
+    first, so an accented letter written as letter + combining accent (two code points) maps to
+    the single precomposed character in the vocabulary instead of being split."""
+
+    EXTRA = ""
+
+    def __init__(self):
+        self.CHARS = CharTokenizer.CHARS + self.EXTRA
+        super().__init__()
+
+    def normalize(self, text: str) -> str:
+        return super().normalize(unicodedata.normalize("NFC", text))
+
+
+@register("tokenizer", "char_pt")
+class PortugueseCharTokenizer(_AccentedCharTokenizer):
+    """Portuguese: a-z, space, apostrophe and á à â ã ç é ê í ó ô õ ú ü (44 symbols with the specials)."""
+    language = "pt"
+    EXTRA = "áàâãçéêíóôõúü"
+
+
+@register("tokenizer", "char_pl")
+class PolishCharTokenizer(_AccentedCharTokenizer):
+    """Polish: a-z, space, apostrophe and ą ć ę ł ń ó ś ź ż (40 symbols with the specials)."""
+    language = "pl"
+    EXTRA = "ąćęłńóśźż"

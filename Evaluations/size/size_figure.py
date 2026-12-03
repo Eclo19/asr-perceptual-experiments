@@ -2,7 +2,7 @@
 Model-size experiment (H6): does CARFAC help more when the model is smaller?
 
 For every size (xs, s, m, l) and front end, reads the per-utterance results that benchmark_model.py
-wrote to results/<name>/per_utt/, and compares the front ends on the SAME test utterances with a
+wrote to results/<name>/per_utt/ (or another folder in RESULTS_DIRS), and compares the front ends on the SAME test utterances with a
 paired bootstrap (utterances resampled with replacement, the same draws for every model):
 
     Δ          = WER(CARFAC) − WER(baseline)                  points; negative = CARFAC better
@@ -53,15 +53,15 @@ SIZES = {
     "xs": {"CARFAC": "4fdd75", "Log-mel": "6c120a", "MFCC": "181119"},
     "s":  {"CARFAC": "2f41a2", "Log-mel": "9c3c2f", "MFCC": "5f3961"},
     "m":  {"CARFAC": "0b1a55", "Log-mel": "44568e", "MFCC": "9c4af7"},
-    "l":  {"CARFAC": "329065", "Log-mel": "fe777a", "MFCC": "5d1257"},
+    "l":  {"CARFAC": "329065", "Log-mel": "fe777a", "MFCC": "5d1257"},   # CARFAC: retrained, LR 3e-4, seed 31
 }
 
 # The front end being tested, and the ones it is compared with
-CANDIDATE = "Log-mel"
-BASELINES = ("CARFAC", "MFCC")
+CANDIDATE = "CARFAC"
+BASELINES = ("Log-mel", "MFCC")
 
 # Conditions (as named in per_utt/: "clean", "white@10dB", "babble@5dB", "clean@45dBSPL", ...)
-CONDITIONS = ("clean", "white@10dB", "white@5dB", "babble@5dB")
+CONDITIONS = ("clean", "white@10dB", "white@5dB", "babble@20dB", "babble@10dB")
 
 # Display names for the conditions (legend, panel titles, tables)
 CONDITION_NAMES = {"clean": "Clean", "white@10dB": "White 10 dB", "white@5dB": "White 5 dB",
@@ -83,13 +83,20 @@ SEED = 0
 SPLIT = "test"
 
 # Output folder: results/size_experiments/<NAME>/
-NAME = "conformer_100h"
+NAME = "conformer_100h_3"
 
 # One color per front end, as in frontend_figure.py
 FRONTEND_COLORS = {"CARFAC": "#1f77b4", "Log-mel": "#ff7f0e", "MFCC": "#2ca02c"}
 
 # Folders searched for <name>_meta.json, in order
 SEARCH_DIRS = ["models", "Backup_Models"]
+
+# Folders searched for <name>/per_utt/, in order (relative to ROOT)
+RESULTS_DIRS = ["results", "results/Old_models", "Backup_Models/size_experiments/large", 
+                "Backup_Models/size_experiments/m/conformer_ctc_100h", 
+                "Backup_Models/size_experiments/s", 
+                "Backup_Models/size_experiments/xs"
+                ]
 
 
 # =============================================================================
@@ -105,14 +112,17 @@ def load_meta(config_hash: str) -> dict:
     for folder in SEARCH_DIRS:
         hits = sorted((ROOT / folder).rglob(f"*_{config_hash}_meta.json"))
         if hits:
-            return json.loads(hits[0].read_text())
+            meta = json.loads(hits[0].read_text())
+            meta["_meta_path"] = str(hits[0])
+            return meta
     sys.exit(f"No model with config hash {config_hash} in {SEARCH_DIRS}")
 
 
 def load_errors(meta: dict, condition: str) -> pd.DataFrame | None:
     """Per-utterance (errors, reference length) for one condition, indexed by utterance id; None if not scored."""
-    path = ROOT / "results" / meta["name"] / "per_utt" / f"{SPLIT}__{condition}.csv"
-    if not path.exists():
+    paths = [ROOT / d / meta["name"] / "per_utt" / f"{SPLIT}__{condition}.csv" for d in RESULTS_DIRS]
+    path = next((q for q in paths if q.exists()), None)
+    if path is None:
         return None
     err, ref = COLUMNS[METRIC]
     df = pd.read_csv(path, dtype={"utt_id": str}, keep_default_na=False, usecols=["utt_id", err, ref])
@@ -128,6 +138,10 @@ def load_all() -> tuple[dict, dict, list[str]]:
         missing = [f"{s}/{fe}" for (s, fe), t in tables.items() if t is None]
         if missing:
             print(f"  {cond}: not scored for {missing}; left out (run benchmark_model.py on them)")
+            # Show where it looked, for the first missing model
+            s0, fe0 = missing[0].split("/", 1)
+            print(f"    e.g. looked for {metas[(s0, fe0)]['name']}/per_utt/{SPLIT}__{cond}.csv in "
+                  f"{[str(ROOT / d) for d in RESULTS_DIRS]}")
             continue
 
         # Same utterances for every model, in the same order, so the bootstrap draws are paired
@@ -343,8 +357,11 @@ def main():
     if unknown:
         sys.exit(f"CANDIDATE / BASELINES {unknown} are not front-end labels in SIZES; use one of {sorted(labels)}")
 
+    print(f"Workspace (ROOT): {ROOT}" + ("  (from $ASRLIB_ROOT)" if os.environ.get("ASRLIB_ROOT") else "  (current folder)"))
     print("Loading per-utterance results...")
     metas, errors, conditions = load_all()
+    for (size, fe), meta in metas.items():
+        print(f"  {size:3s} {fe:8s} {meta['name']}\n      meta: {meta['_meta_path']}")
     if not conditions:
         sys.exit("No condition is scored for every model: run benchmark_model.py on the folder first")
     for size in SIZES:

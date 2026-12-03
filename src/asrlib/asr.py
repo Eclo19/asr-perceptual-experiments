@@ -573,7 +573,10 @@ class ASR:
             refs += [self.tokenizer.decode(t[:l].tolist()) for t, l in zip(tokens.cpu(), tok_lens.cpu())]
 
         self.model.train(was_training)
-        result = EvalResult.from_utterances(condition.name, utt_ids, refs, hyps, loss=total / max(n, 1), ci=ci)
+        # PER / WPFER use English phonemes (g2p_en): only for English text
+        english = getattr(self.tokenizer, "language", "en") == "en"
+        result = EvalResult.from_utterances(condition.name, utt_ids, refs, hyps, loss=total / max(n, 1), ci=ci,
+                                            with_phonemes=english)
 
         # Record it next to the model: per-utterance CSV + a row in _meta.json
         if self.name is not None:
