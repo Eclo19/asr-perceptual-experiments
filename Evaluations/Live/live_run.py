@@ -48,13 +48,13 @@ import torch
 # =============================================================================
 
 # The trained model; its <name>_meta.json next to it is read if present (for the summary)
-MODEL_PT = "Backup_Models/Test_Models/conformer_ctc_360/2026-11-11_carfac-agc-log_librispeech-train.360_clean_s30_984ff9.pt"
+MODEL_PT = "Backup_Models/Test_Models/conformer_ctc_360/2026-11-19_logmel80_librispeech-train.360_clean_s30_4e680e.pt"
 
 # "buffer" (fixed chunks) or "vad" (one utterance at a time)
-MODE = "vad"
+MODE = "buffer"
 
 # Buffer mode: seconds per chunk
-BUFFER_S = 5.0
+BUFFER_S = 1.0
 
 # VAD mode: "energy" (built in, no extra packages) or "silero" (pip install silero-vad; more robust in noise)
 VAD_METHOD = "energy"
@@ -93,7 +93,7 @@ RECORD_SR = 16000
 MICROPHONE = None
 
 # "cpu" or "mps" (Apple GPU, for the model only); None = cpu
-DEVICE = None
+DEVICE = "mps"
 
 # A .wav/.flac to stream instead of the microphone (testing); None = microphone
 INPUT_FILE = None
