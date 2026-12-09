@@ -69,7 +69,7 @@ sys.stdout.reconfigure(line_buffering=True)
 
 # What to benchmark: ONE model (a .pt file, a _meta.json file, or a model name looked up in
 # <ROOT>/models/), or a FOLDER: every model in it is benchmarked, one after another
-MODEL = "Backup_Models/size_experiments"
+MODEL = "Backup_Models/conformer_ctc_960_v3/2026-12-03_carfac-agc-log_librispeech-train.960_clean_s37_01b497_meta.json"
 
 # Folders only: also look in subfolders (xs/, s/, m/, l/, ...)
 RECURSIVE = True
@@ -97,9 +97,9 @@ DEVICE = None
 CLEAN_SPLITS = ("validation", "test")
 
 # Noise sweep, on the test split. Kinds without recordings in noise/ are skipped ("white" is always there)
-# NOISES = ("white", "cafeteria", "kitchen", "babble") #("white", "cafeteria", "car", "kitchen", "office", "babble")
-NOISES = ( "babble",) # cafeteria", "kitchen", "car", "office", "babble") 
-SNRS = (40, 30, 20, 10, 5,)      # dB, the same grid as Whisper's noise robustness figure
+NOISES = ( "white", "babble", "cafeteria", "kitchen", "car", "office", ) 
+# NOISES = ( "babble",) # cafeteria", "kitchen", "car", "office", "babble") 
+SNRS = (40, 30, 20, 10, 5, 0, -5, -10)      # dB, the same grid as Whisper's noise robustness figure
 
 # Level sweep of clean speech, dB SPL (65 = the default training level)
 LEVELS = (35, 45, 55, 65, 75, 85, 95)

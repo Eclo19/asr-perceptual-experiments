@@ -43,14 +43,14 @@ ROOT = Path(os.environ.get("ASRLIB_ROOT", Path().resolve()))
 
 # Models by config hash, with the label shown in plots and tables (order = legend and column order)
 MODELS = {
-    "984ff9": "CARFAC",
-    "4e680e": "Log-mel",
-    "1376d5": "MFCC",
+    "2c3710": "CARFAC",
+    "64f422": "Log-mel",
+    "8af53a": "MFCC",
 }
 
 # A short name for this comparison: the output folder is <split>_<controlled hash>_<NAME>
 # (e.g. "multilevel_100h", "clean_360h"). None: <split>_<controlled hash> only
-NAME = "conformer_ctc_360h_noises"
+NAME = "conformer_ctc_960h_2"
 
 # Folders searched for <name>_meta.json, in order; subfolders included. A model found in several
 # (e.g. models/ and a backup copy) is the same model: the first one is used
@@ -59,7 +59,7 @@ SEARCH_DIRS = ["models", "Backup_Models"]
 SPLIT = "test"
 
 # Noises to plot and tabulate, in this order. None: every noise all models were scored on
-NOISES = None #("white", "car", "cafeteria", "office", "kitchen", "babble")
+NOISES = ("white", "car", "cafeteria", "office", "kitchen", "babble")
 
 # SNRs (dB) in the tables (the figures use every SNR all models share)
 TABLE_SNRS = (40, 30, 20, 10, 5, 0, -5, -10)

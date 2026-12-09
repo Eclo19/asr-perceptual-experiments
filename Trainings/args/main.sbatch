@@ -32,6 +32,7 @@ cd "$REPO"
 export ASRLIB_ROOT="$REPO"                 # The workspace (datasets/, features/, noise/, models/, results/)
 export HF_HOME=/projects/p53312/hf_home    # Hugging Face downloads in the project, not the 80 GB home
 export XLA_PYTHON_CLIENT_PREALLOCATE=false # JAX (CARFAC) takes GPU memory only as needed, leaving the rest to PyTorch
+export JAX_PLATFORMS=cpu                     # CARFAC on the CPU: ~50x faster than on the GPU (sequential per-sample filter)
 
 echo "Job $SLURM_JOB_ID ($SLURM_JOB_NAME) on $(hostname) at $(date)"
 echo "Args: $*"

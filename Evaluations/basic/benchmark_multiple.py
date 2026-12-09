@@ -69,7 +69,7 @@ sys.stdout.reconfigure(line_buffering=True)
 
 # What to benchmark: ONE model (a .pt file, a _meta.json file, or a model name looked up in
 # <ROOT>/models/), or a FOLDER: every model in it is benchmarked, one after another
-MODEL = "Backup_Models/conformer_ctc_960_v2"
+MODEL = "Backup_Models/conformer_ctc_960_v3"
 
 # Folders only: also look in subfolders (xs/, s/, m/, l/, ...)
 RECURSIVE = True
@@ -93,7 +93,7 @@ OUT_DIR = None
 DEVICE = None
 
 # Clean speech is scored on these splits (names as in DataConfig)
-CLEAN_SPLITS = ("validation", "validation.other", "test", "test.other")
+CLEAN_SPLITS = ("validation", "test", "test-other")
 
 # Noise sweep, on the test split. Kinds without recordings in noise/ are skipped ("white" is always there)
 # NOISES = ("white", "cafeteria", "kitchen", "babble") #("white", "cafeteria", "car", "kitchen", "office", "babble")
