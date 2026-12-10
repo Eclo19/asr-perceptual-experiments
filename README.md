@@ -3,7 +3,7 @@
 **asrlib** is a small Python library for one question:
 
 > Does a cochlear model (**CARFAC**) make a better speech-recognition front end than the
-> usual **log-mel** and **MFCC** features, especially in **noise** and at **unusual loudness**?
+> usual **Log-Mel** and **MFCC** features, especially in **noise** and at **unusual loudness**?
 
 The library wraps a whole speech recognizer (front end → normalization → Transformer-CTC
 model → text) in one class, `ASR`. You describe an experiment with a frozen config, and
