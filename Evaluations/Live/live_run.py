@@ -48,10 +48,10 @@ import torch
 # =============================================================================
 
 # The trained model; its <name>_meta.json next to it is read if present (for the summary)
-MODEL_PT = "Backup_Models/Test_Models/conformer_ctc_360/2026-11-19_logmel80_librispeech-train.360_clean_s30_4e680e.pt"
+MODEL_PT = "Backup_Models/Test_Models/conformer_ctc_portuguese_100/2026-12-03_carfac-agc-log_mls_portuguese-train.100h_clean_s30_8028bc.pt"
 
 # "buffer" (fixed chunks) or "vad" (one utterance at a time)
-MODE = "buffer"
+MODE = "vad"
 
 # Buffer mode: seconds per chunk
 BUFFER_S = 1.0

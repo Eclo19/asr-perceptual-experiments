@@ -1,13 +1,14 @@
-# asrlib / thesis experiments: Python >= 3.11
+# asrlib / thesis experiments: Python 3.11–3.13 (tested on 3.12.15)
 # Lower bounds only, so Colab's preinstalled torch/numpy satisfy them and don't get reinstalled.
 #
-# Laptop / Quest (CPU):  python -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
-# Colab (GPU):           pip install -r requirements.txt, but first change "carfac[jax] @" to "carfac @"
-#                        below, so Colab's GPU build of JAX is kept (see carfac_setup_notes.md)
+# Laptop / Server: python -m venv .venv && source .venv/bin/activate
+#                  pip install -r requirements.txt && pip install -e .
+# Colab (GPU):     pip install -r requirements.txt && pip install -e .
+#
+# Run CARFAC's JAX on the CPU (export JAX_PLATFORMS=cpu): GPU JAX is ~50x slower for CARFAC.
+# Don't install jax-cuda12-plugin / jax-cuda12-pjrt. PyTorch still uses the GPU.
 
-# PYTHON VERIONS: python=3.12.15
-
-# --- deep learning core ---
+# --- deep learning core (install matching torch / torchaudio versions) ---
 torch>=2.4
 torchaudio>=2.4
 
@@ -15,16 +16,30 @@ torchaudio>=2.4
 numpy>=1.26
 scipy>=1.11
 soundfile>=0.12
-datasets>=3.0          # LibriSpeech parquet shards from Hugging Face
-pandas>=2.1            # per-utterance results, benchmark tables
+datasets>=3.0          # LibriSpeech / MLS parquet shards from Hugging Face
+pandas>=2.1            # Per-utterance results, benchmark tables
 
-# --- CARFAC (JAX port), pinned to the commit verified in M4 ---
+# --- CARFAC (JAX port), pinned to the verified commit (constants.CARFAC_COMMIT) ---
 carfac[jax] @ git+https://github.com/google/carfac.git@77d8a91f24d2f5873783dc0ce767d32778b938bc#subdirectory=python
 
 # --- utilities ---
 tqdm>=4.66
 matplotlib>=3.8
 
-# --- dev / notebooks (laptop only; harmless elsewhere) ---
+# --- PER / WPFER metrics (English only): dependencies of g2p_en and panphon ---
+# g2p_en and panphon themselves pin old packages, so install them without their dependencies:
+#     pip install --no-deps g2p_en panphon
+nltk
+inflect
+editdistance
+munkres
+pyyaml
+unicodecsv
+
+# --- live ASR (Evaluations/Live/live_run.py, laptop only) ---
+# soundcard            # Microphone access (or sounddevice)
+# silero-vad           # Only for VAD_METHOD = "silero"
+
+# --- dev / notebooks ---
 pytest>=8.0
 ipykernel>=6.29
